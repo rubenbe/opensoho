@@ -1949,6 +1949,10 @@ func hexToPocketBaseID(hexStr string) (string, error) {
 }
 func getDeviceRecord(e *core.RequestEvent, key string) (*core.Record, error) {
 	if len(key) != 32 {
+		e.App.Logger().Warn("Device authentication failed: key not valid, expected 32 characters",
+			"keyLength", len(key),
+			"userIP", e.RealIP(),
+			"path", e.Request.URL.Path)
 		return nil, fmt.Errorf("Key not valid")
 	}
 	pbID, err := hexToPocketBaseID(key)

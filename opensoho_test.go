@@ -27,6 +27,7 @@ import (
 	"ganigeorgiev.com/pocketbase/pocketbase/core"
 	"ganigeorgiev.com/pocketbase/pocketbase/tests"
 	"ganigeorgiev.com/pocketbase/pocketbase/tools/hook"
+	"ganigeorgiev.com/pocketbase/pocketbase/tools/logger"
 	"ganigeorgiev.com/pocketbase/pocketbase/tools/router"
 	"ganigeorgiev.com/pocketbase/pocketbase/tools/types"
 	"github.com/liyue201/goqr"
@@ -329,6 +330,50 @@ func TestRegisterEndpoint(t *testing.T) {
 	for _, scenario := range scenarios {
 		scenario.Test(t)
 	}
+}
+
+func TestKeyNotValidIsLogged(t *testing.T) {
+	scenario := tests.ApiScenario{
+		Name:            "checksum with a key that is not 32 characters",
+		Method:          http.MethodGet,
+		URL:             "/controller/checksum/some-uuid/?key=tooshort",
+		ExpectedStatus:  403,
+		ExpectedContent: []string{"\"data\":{}"},
+		TestAppFactory: func(t testing.TB) *tests.TestApp {
+			testApp, err := tests.NewTestApp()
+			if err != nil {
+				t.Fatal(err)
+			}
+			// The test app ships with log retention disabled, which drops every log.
+			testApp.Settings().Logs.MaxDays = 1
+			bindAppHooks(testApp, "testsecret", true)
+			return testApp
+		},
+		AfterTestFunc: func(t testing.TB, app *tests.TestApp, res *http.Response) {
+			h, ok := app.Logger().Handler().(*logger.BatchHandler)
+			if !ok {
+				t.Fatal("expected a logger.BatchHandler")
+			}
+			if err := h.WriteAll(context.WithValue(context.Background(), logger.BlockKey, true)); err != nil {
+				t.Fatal(err)
+			}
+
+			logs := []*core.Log{}
+			err := app.LogQuery().
+				AndWhere(dbx.HashExp{"message": "Device authentication failed: key not valid, expected 32 characters"}).
+				All(&logs)
+			if err != nil {
+				t.Fatal(err)
+			}
+			if assert.Len(t, logs, 1) {
+				assert.Equal(t, 4, logs[0].Level)
+				assert.EqualValues(t, 8, logs[0].Data["keyLength"])
+				assert.Equal(t, "/controller/checksum/some-uuid/", logs[0].Data["path"])
+				assert.NotEmpty(t, logs[0].Data["userIP"])
+			}
+		},
+	}
+	scenario.Test(t)
 }
 
 func TestHandleBridgeMonitoring(t *testing.T) {

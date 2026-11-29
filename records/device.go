@@ -1,7 +1,7 @@
 package records
 
 import (
-	"github.com/pocketbase/pocketbase/core"
+	"ganigeorgiev.com/pocketbase/pocketbase/core"
 )
 
 const CollectionNameDevices = "devices"

@@ -6,10 +6,10 @@ import (
 	"sync"
 	"testing"
 
-	"github.com/pocketbase/dbx"
-	"github.com/pocketbase/pocketbase/core"
-	_ "github.com/pocketbase/pocketbase/migrations" // registers core.SystemMigrations
-	"github.com/pocketbase/pocketbase/plugins/jsvm"
+	"ganigeorgiev.com/pocketbase/dbx"
+	"ganigeorgiev.com/pocketbase/pocketbase/core"
+	_ "ganigeorgiev.com/pocketbase/pocketbase/migrations" // registers core.SystemMigrations
+	"ganigeorgiev.com/pocketbase/pocketbase/plugins/jsvm"
 	"github.com/stretchr/testify/assert"
 	"github.com/stretchr/testify/require"
 )

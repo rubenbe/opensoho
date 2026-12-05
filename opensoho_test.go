@@ -2556,7 +2556,20 @@ func TestGenerateStaticDhcpReservations(t *testing.T) {
 	assert.Nil(t, validateDhcpReservation(inactive))
 	assert.Nil(t, app.Save(inactive))
 
+	noIP := core.NewRecord(reservationcollection)
+	noIP.Id = "jjjjjkkkkklllll"
+	noIP.Set("hostname", "laptop")
+	noIP.Set("mac_address", "02:11:22:33:44:77")
+	noIP.Set("ip_address", "")
+	noIP.Set("dhcp_server", []string{d1.Id})
+	assert.Nil(t, validateDhcpReservation(noIP))
+	assert.Nil(t, app.Save(noIP))
+
 	assert.Equal(t, `
+config host 'opensoho_jjjjjkkkkklllll'
+        option name 'laptop'
+        list mac '02:11:22:33:44:77'
+
 config host 'opensoho_aaaaabbbbbccccc'
         option name 'nas-server'
         list mac 'AA:BB:CC:DD:EE:FF'
@@ -2594,6 +2607,15 @@ func TestValidateDhcpReservation(t *testing.T) {
 	assert.Equal(t, "AA:BB:CC:DD:EE:FF", valid.GetString("mac_address"))
 	assert.Equal(t, "192.168.1.10", valid.GetString("ip_address"))
 
+	for _, ip := range []string{"", "  "} {
+		withoutIP := core.NewRecord(reservationcollection)
+		withoutIP.Set("hostname", "laptop")
+		withoutIP.Set("mac_address", "02:11:22:33:44:55")
+		withoutIP.Set("ip_address", ip)
+		assert.Nil(t, validateDhcpReservation(withoutIP))
+		assert.Equal(t, "", withoutIP.GetString("ip_address"))
+	}
+
 	tests := []struct {
 		field string
 		value string
@@ -2604,6 +2626,7 @@ func TestValidateDhcpReservation(t *testing.T) {
 		{"ip_address", "::1"},
 		{"ip_address", "127.0.0.1"},
 		{"ip_address", "255.255.255.255"},
+		{"ip_address", "not-an-ip"},
 	}
 	for _, tc := range tests {
 		t.Run(tc.field+"/"+tc.value, func(t *testing.T) {
@@ -7338,7 +7361,7 @@ func setupDhcpReservationCollection(t *testing.T, app core.App, devicecollection
 	collection := core.NewBaseCollection("dhcp_reservations")
 	collection.Fields.Add(&core.TextField{Name: "hostname", Required: true})
 	collection.Fields.Add(&core.TextField{Name: "mac_address", Required: true})
-	collection.Fields.Add(&core.TextField{Name: "ip_address", Required: true})
+	collection.Fields.Add(&core.TextField{Name: "ip_address"})
 	collection.Fields.Add(&core.RelationField{
 		Name:         "dhcp_server",
 		MaxSelect:    999,

@@ -2140,16 +2140,24 @@ func normalizeDhcpReservationIP(value string) (string, error) {
 func generateStaticDhcpReservation(reservation *core.Record) string {
 	name, nameErr := normalizeDhcpReservationHostname(reservation.GetString("hostname"))
 	mac, macErr := normalizeDhcpReservationMAC(reservation.GetString("mac_address"))
-	ip, ipErr := normalizeDhcpReservationIP(reservation.GetString("ip_address"))
-	if nameErr != nil || macErr != nil || ipErr != nil {
+	if nameErr != nil || macErr != nil {
 		return ""
 	}
-	return fmt.Sprintf(`
+	output := fmt.Sprintf(`
 config host 'opensoho_%s'
         option name '%s'
         list mac '%s'
-        option ip '%s'
-`, reservation.Id, uciQuote(name), mac, ip)
+`, reservation.Id, uciQuote(name), mac)
+	// The IP address is optional: without it the host section only maps the
+	// hostname to the MAC address.
+	if strings.TrimSpace(reservation.GetString("ip_address")) == "" {
+		return output
+	}
+	ip, ipErr := normalizeDhcpReservationIP(reservation.GetString("ip_address"))
+	if ipErr != nil {
+		return ""
+	}
+	return output + fmt.Sprintf("        option ip '%s'\n", ip)
 }
 
 func generateStaticDhcpReservations(app core.App, device *core.Record) string {
@@ -4098,8 +4106,9 @@ func validateDhcpReservation(record *core.Record) error {
 		record.Set("mac_address", mac)
 	}
 
-	ip, err := normalizeDhcpReservationIP(record.GetString("ip_address"))
-	if err != nil {
+	if strings.TrimSpace(record.GetString("ip_address")) == "" {
+		record.Set("ip_address", "")
+	} else if ip, err := normalizeDhcpReservationIP(record.GetString("ip_address")); err != nil {
 		errs["ip_address"] = validation.NewError("validation_invalid_ipv4", "Set a usable IPv4 host address, e.g. 192.168.1.10.")
 	} else {
 		record.Set("ip_address", ip)

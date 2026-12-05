@@ -100,9 +100,10 @@ Connected OpenWRT devices.
 
 ### DHCP Reservations
 
-Create an entry with a hostname, MAC address, IPv4 address, and one or more
-DHCP servers. OpenSOHO adds the same static `config host` section to
-`/etc/config/dhcp` on every selected server. Clear the DHCP server selection to
+Create an entry with a hostname, MAC address, an optional IPv4 address, and one
+or more DHCP servers. OpenSOHO adds the same static `config host` section to
+`/etc/config/dhcp` on every selected server. Leave the IP address empty to only
+map the hostname to the MAC address. Clear the DHCP server selection to
 disable the reservation without deleting it. Reservation hostnames, MAC addresses,
 and IP addresses must be unique.
 

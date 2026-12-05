@@ -117,7 +117,7 @@ export function networkOverview() {
 
         const status = [];
         if (health) {
-            const variant = health === "healthy" ? "success" : health === "unhealthy" ? "danger" : "";
+            const variant = { healthy: "success", unhealthy: "danger", blocked: "warning" }[health] || "";
             status.push(t.span({ className: `label ${variant} data--health_status--${health}` }, health));
         }
         if (!hasLldp) {

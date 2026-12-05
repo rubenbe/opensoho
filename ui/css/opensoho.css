@@ -40,6 +40,12 @@ th.sort-handle > .inline-flex > .txt {
 .label.data--config_status--error {
     background: var(--surfaceDangerColor);
 }
+/* checks in, but fails to authenticate */
+.label.data--health_status--blocked {
+    /* PB's warning color is orange; mix a yellow with the surface instead,
+       so it stays readable in both light and dark themes */
+    background: color-mix(in srgb, #e6b800, var(--surfaceColor) 55%);
+}
 
 /* The VLAN name label is also shown inside the (colored) relation label,
    don't give it the nested label border there (see main/records.js) */

@@ -5002,6 +5002,81 @@ func TestUpdateLastSeen(t *testing.T) {
 	assert.Equal(t, "200.200.100.100", m.GetString("ip_address"), "should not be updated")
 }
 
+func TestFailedAuthenticationBlocksDevice(t *testing.T) {
+	app, err := tests.NewTestApp()
+	assert.Nil(t, err)
+	defer app.Cleanup()
+
+	collection := core.NewBaseCollection("devices")
+	collection.Fields.Add(&core.TextField{Name: "name"})
+	collection.Fields.Add(&core.TextField{Name: "key"})
+	collection.Fields.Add(&core.TextField{Name: "uuid"})
+	collection.Fields.Add(&core.DateField{Name: "last_seen"})
+	collection.Fields.Add(&core.SelectField{Name: "health_status", MaxSelect: 1, Values: []string{"unknown", "healthy", "critical", "unhealthy", "blocked"}})
+	collection.Fields.Add(&core.TextField{Name: "ip_address"})
+	assert.Nil(t, app.Save(collection))
+
+	key := "0123456789abcdef0123456789abcdef"
+	pbID, err := hexToPocketBaseID(key)
+	assert.Nil(t, err)
+	d := core.NewRecord(collection)
+	d.Id = pbID
+	d.Set("name", "ap1")
+	d.Set("key", key)
+	d.Set("uuid", "11111111-2222-3333-4444-555555555555")
+	d.Set("health_status", "unhealthy")
+	d.Set("ip_address", "10.0.0.1")
+	assert.Nil(t, app.Save(d))
+
+	request := func(uuid string, key string) (*core.Record, error) {
+		event := core.RequestEvent{}
+		event.App = app
+		event.Request = httptest.NewRequest(http.MethodGet, "/controller/checksum/"+uuid+"/?key="+key, nil)
+		event.Request.RemoteAddr = "200.200.100.100:12345"
+		event.Request.SetPathValue("device_uuid", uuid)
+		return getDeviceRecord(&event, key)
+	}
+	health := func() string {
+		r, err := app.FindRecordById("devices", pbID)
+		assert.Nil(t, err)
+		return r.GetString("health_status")
+	}
+
+	for _, badKey := range []string{
+		"tooshort",
+		"fedcba9876543210fedcba9876543210", // valid format, other device
+		"0123456789abcdef0123456789abcdee", // same pb id, wrong key
+	} {
+		d.Set("health_status", "unhealthy")
+		assert.Nil(t, app.Save(d))
+
+		record, err := request(d.GetString("uuid"), badKey)
+		assert.Nil(t, record)
+		assert.NotNil(t, err)
+		assert.Equal(t, "blocked", health(), badKey)
+		r, _ := app.FindRecordById("devices", pbID)
+		assert.WithinDuration(t, time.Now(), r.GetDateTime("last_seen").Time(), time.Second)
+		assert.Equal(t, "10.0.0.1", r.GetString("ip_address"), "unauthenticated request must not update the ip")
+	}
+
+	// Still blocked while it keeps checking in; unhealthy once it stops
+	updateDeviceHealth(app, types.NowDateTime().Add(30*time.Second))
+	assert.Equal(t, "blocked", health())
+	updateDeviceHealth(app, types.NowDateTime().Add(61*time.Second))
+	assert.Equal(t, "unhealthy", health())
+
+	// An unknown uuid with a bad key touches nothing
+	_, err = request("unknown-uuid", "tooshort")
+	assert.NotNil(t, err)
+	assert.Equal(t, "unhealthy", health())
+
+	// The right key authenticates and makes it healthy again
+	record, err := request(d.GetString("uuid"), key)
+	assert.Nil(t, err)
+	assert.NotNil(t, record)
+	assert.Equal(t, "healthy", health())
+}
+
 func TestExtractRadioNumber(t *testing.T) {
 	tests := []struct {
 		input       string

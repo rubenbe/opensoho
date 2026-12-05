@@ -3,6 +3,7 @@ import { PALETTE, bandPieCharts, loading, openRecords, pieCanvas, pieChart } fro
 const HEALTH_FILTERS = [
     `health_status = "healthy"`,
     `health_status = "unhealthy"`,
+    `health_status = "blocked"`,
     `health_status = ""`,
 ];
 
@@ -20,7 +21,7 @@ export function deviceHealthChart() {
                 requestKey: "device_health_stats",
             });
 
-            const counts = { healthy: 0, unhealthy: 0, unknown: 0 };
+            const counts = { healthy: 0, unhealthy: 0, blocked: 0, unknown: 0 };
             for (const r of records) {
                 const s = r.health_status || "unknown";
                 counts[s] = (counts[s] || 0) + 1;
@@ -29,7 +30,8 @@ export function deviceHealthChart() {
             canvas.update([
                 { label: "Healthy", value: counts.healthy, color: "#32ad84", filter: HEALTH_FILTERS[0] },
                 { label: "Unhealthy", value: counts.unhealthy, color: "#e34562", filter: HEALTH_FILTERS[1] },
-                { label: "Unknown", value: counts.unknown, color: "#a5b0c0", filter: HEALTH_FILTERS[2] },
+                { label: "Blocked", value: counts.blocked, color: "#f28e2b", filter: HEALTH_FILTERS[2] },
+                { label: "Unknown", value: counts.unknown, color: "#a5b0c0", filter: HEALTH_FILTERS[3] },
             ]);
         });
     }

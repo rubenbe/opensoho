@@ -1948,6 +1948,42 @@ func hexToPocketBaseID(hexStr string) (string, error) {
 	return txt[0:15], nil
 }
 func getDeviceRecord(e *core.RequestEvent, key string) (*core.Record, error) {
+	record, err := authenticateDevice(e, key)
+	if err != nil {
+		markDeviceBlocked(e, err)
+	}
+	return record, err
+}
+
+// markDeviceBlocked flags the device named by the request's {device_uuid} as
+// "blocked": it still checks in, but can't authenticate (e.g. its key changed
+// or no longer matches). last_seen is bumped so updateDeviceHealth doesn't
+// flip it to unhealthy while it keeps trying; once it stops checking in it
+// becomes unhealthy as usual. Nothing else (ip_address, ...) is taken from an
+// unauthenticated request.
+func markDeviceBlocked(e *core.RequestEvent, authErr error) {
+	device_uuid := e.Request.PathValue("device_uuid")
+	if device_uuid == "" {
+		return
+	}
+	record, err := e.App.FindFirstRecordByData("devices", "uuid", device_uuid)
+	if err != nil {
+		return
+	}
+	e.App.Logger().Warn("Device authentication failed: device blocked",
+		"device", record.GetString("name"),
+		"uuid", device_uuid,
+		"reason", authErr.Error(),
+		"userIP", e.RealIP(),
+		"path", e.Request.URL.Path)
+	record.Set("last_seen", time.Now())
+	record.Set("health_status", "blocked")
+	if err := e.App.Save(record); err != nil {
+		fmt.Println("could not mark device blocked", err)
+	}
+}
+
+func authenticateDevice(e *core.RequestEvent, key string) (*core.Record, error) {
 	if len(key) != 32 {
 		e.App.Logger().Warn("Device authentication failed: key not valid, expected 32 characters",
 			"keyLength", len(key),

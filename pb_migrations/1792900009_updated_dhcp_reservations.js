@@ -17,6 +17,10 @@ migrate((app) => {
 }, (app) => {
   const collection = app.findCollectionByNameOrId("pbc_3986314751")
 
+  // reservations without an IP address can't satisfy the required flag and
+  // the full unique index, so remove them before reverting
+  app.db().newQuery("DELETE FROM `dhcp_reservations` WHERE `ip_address` = ''").execute()
+
   collection.fields.getById("text1724086763").required = true
 
   collection.indexes = collection.indexes.map((index) =>

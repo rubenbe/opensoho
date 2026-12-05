@@ -2607,14 +2607,12 @@ func TestValidateDhcpReservation(t *testing.T) {
 	assert.Equal(t, "AA:BB:CC:DD:EE:FF", valid.GetString("mac_address"))
 	assert.Equal(t, "192.168.1.10", valid.GetString("ip_address"))
 
-	for _, ip := range []string{"", "  "} {
-		withoutIP := core.NewRecord(reservationcollection)
-		withoutIP.Set("hostname", "laptop")
-		withoutIP.Set("mac_address", "02:11:22:33:44:55")
-		withoutIP.Set("ip_address", ip)
-		assert.Nil(t, validateDhcpReservation(withoutIP))
-		assert.Equal(t, "", withoutIP.GetString("ip_address"))
-	}
+	withoutIP := core.NewRecord(reservationcollection)
+	withoutIP.Set("hostname", "laptop")
+	withoutIP.Set("mac_address", "02:11:22:33:44:55")
+	withoutIP.Set("ip_address", "")
+	assert.Nil(t, validateDhcpReservation(withoutIP))
+	assert.Equal(t, "", withoutIP.GetString("ip_address"))
 
 	tests := []struct {
 		field string

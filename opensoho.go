@@ -4106,12 +4106,13 @@ func validateDhcpReservation(record *core.Record) error {
 		record.Set("mac_address", mac)
 	}
 
-	if strings.TrimSpace(record.GetString("ip_address")) == "" {
-		record.Set("ip_address", "")
-	} else if ip, err := normalizeDhcpReservationIP(record.GetString("ip_address")); err != nil {
-		errs["ip_address"] = validation.NewError("validation_invalid_ipv4", "Set a usable IPv4 host address, e.g. 192.168.1.10.")
-	} else {
-		record.Set("ip_address", ip)
+	// the IP address is optional
+	if value := record.GetString("ip_address"); value != "" {
+		if ip, err := normalizeDhcpReservationIP(value); err != nil {
+			errs["ip_address"] = validation.NewError("validation_invalid_ipv4", "Set a usable IPv4 host address, e.g. 192.168.1.10.")
+		} else {
+			record.Set("ip_address", ip)
+		}
 	}
 
 	if len(errs) > 0 {

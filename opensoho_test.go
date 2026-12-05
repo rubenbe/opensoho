@@ -2614,6 +2614,32 @@ func TestValidateDhcpReservation(t *testing.T) {
 	assert.Nil(t, validateDhcpReservation(withoutIP))
 	assert.Equal(t, "", withoutIP.GetString("ip_address"))
 
+	// An IP address surrounded by whitespace is trimmed and accepted.
+	surrounded := core.NewRecord(reservationcollection)
+	surrounded.Set("hostname", "laptop")
+	surrounded.Set("mac_address", "02:11:22:33:44:55")
+	surrounded.Set("ip_address", " \t192.168.1.20  ")
+	assert.Nil(t, validateDhcpReservation(surrounded))
+	assert.Equal(t, "192.168.1.20", surrounded.GetString("ip_address"))
+
+	// Only an empty IP address means "no IP"; a whitespace-only one is
+	// rejected, on the ip_address field only.
+	for _, ip := range []string{" ", "  \t "} {
+		t.Run("ip_address/blank/"+strconv.Quote(ip), func(t *testing.T) {
+			record := core.NewRecord(reservationcollection)
+			record.Set("hostname", "laptop")
+			record.Set("mac_address", "02:11:22:33:44:55")
+			record.Set("ip_address", ip)
+			err := validateDhcpReservation(record)
+			var errs validation.Errors
+			if assert.ErrorAs(t, err, &errs) {
+				assert.Contains(t, errs, "ip_address")
+				assert.Len(t, errs, 1)
+			}
+			assert.Equal(t, ip, record.GetString("ip_address"))
+		})
+	}
+
 	tests := []struct {
 		field string
 		value string

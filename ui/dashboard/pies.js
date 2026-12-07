@@ -28,9 +28,10 @@ export function deviceHealthChart() {
             }
 
             canvas.update([
-                { label: "Healthy", value: counts.healthy, color: "#32ad84", filter: HEALTH_FILTERS[0] },
-                { label: "Unhealthy", value: counts.unhealthy, color: "#e34562", filter: HEALTH_FILTERS[1] },
-                { label: "Blocked", value: counts.blocked, color: "#f28e2b", filter: HEALTH_FILTERS[2] },
+                { label: "Healthy", value: counts.healthy, color: "var(--successColor)", filter: HEALTH_FILTERS[0] },
+                { label: "Unhealthy", value: counts.unhealthy, color: "var(--dangerColor)", filter: HEALTH_FILTERS[1] },
+                // the yellow of the blocked label (see css/opensoho.css)
+                { label: "Blocked", value: counts.blocked, color: "#e6b800", filter: HEALTH_FILTERS[2] },
                 { label: "Unknown", value: counts.unknown, color: "#a5b0c0", filter: HEALTH_FILTERS[3] },
             ]);
         });

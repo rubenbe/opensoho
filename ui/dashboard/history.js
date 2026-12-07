@@ -1,4 +1,4 @@
-import { loader, loading } from "./charts.js";
+import { loader, loading, themeColor } from "./charts.js";
 import { limitWarning, matchesSearch, selectAllLabel, selectItems, setItem } from "./selection.js";
 import { adjacentEvents, eventMarks, groupRows, latestEvents, markKey, marksNear, median, timeTicks } from "./timeseries.js";
 
@@ -62,16 +62,6 @@ function savePrefs(storageKey, prefs) {
     try {
         window.localStorage?.setItem(storageKey, JSON.stringify(prefs));
     } catch (_) {}
-}
-
-// Resolves a UI color variable (which may be a color-mix()) to a color the
-// canvas understands.
-function themeColor(name) {
-    const probe = t.span({ style: `display:none; color: var(${name})` });
-    document.body.appendChild(probe);
-    const color = getComputedStyle(probe).color;
-    probe.remove();
-    return color;
 }
 
 export function formatTime(ms, withDate) {
@@ -291,8 +281,8 @@ function lineCanvas(unit, eventLabel, onSelect) {
         data = next;
         if (!chart) return;
 
-        const hint = themeColor("--surfaceTxtHintColor");
-        const grid = themeColor("--surfaceAlt2Color");
+        const hint = themeColor("var(--surfaceTxtHintColor)");
+        const grid = themeColor("var(--surfaceAlt2Color)");
         const withDate = data.to - data.from > 24 * 3600 * 1000;
         const { x, y } = chart.options.scales;
 

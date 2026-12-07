@@ -1,3 +1,13 @@
+/* How much of a chart color shows in its fill; the rest is the surface
+   (see tint() in dashboard/charts.js). Like the upstream surface*Color
+   variables, saturated colors blend more with the dark surface. */
+:root {
+    --chartFillOpacity: 85%;
+}
+[data-color-scheme=dark] {
+    --chartFillOpacity: 65%;
+}
+
 /* everything is scoped to the dashboard page to not affect the upstream UI */
 .page-dashboard {
     /* fits the per band pies with 4 legend rows */
@@ -107,6 +117,11 @@
         border-radius: 2px;
         flex-shrink: 0;
     }
+    /* a chart color (--c) as tinted fill with a solid outline */
+    .tinted {
+        background: color-mix(in srgb, var(--c) var(--chartFillOpacity), var(--surfaceColor));
+        border: 1px solid var(--c);
+    }
 
     /* client signal quality scale */
     .scale-bars-wrapper {
@@ -162,6 +177,7 @@
         right: 0;
         height: 8px;
         border-radius: 4px;
+        opacity: var(--chartFillOpacity);
     }
     .scale-badge {
         position: absolute;
@@ -170,8 +186,7 @@
         width: 24px;
         height: 24px;
         border-radius: 50%;
-        border: 2px solid var(--surfaceColor);
-        color: #fff;
+        color: var(--surfaceTxtColor);
         font-size: 11px;
         font-weight: 600;
         line-height: 1;
@@ -326,14 +341,15 @@
         color: var(--surfaceTxtHintColor);
     }
     .block.used .block-label {
-        color: #fff;
+        color: var(--surfaceTxtColor);
     }
     .block.invalid .block-label {
         color: var(--surfaceTxtDisabledColor);
     }
     .block.used,
     .swatch.used {
-        background: var(--successColor);
+        background: color-mix(in srgb, var(--successColor) var(--chartFillOpacity), var(--surfaceColor));
+        border: 1px solid var(--successColor);
     }
     .block.available,
     .swatch.available {

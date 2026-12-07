@@ -2,19 +2,20 @@ import { bandPieCharts, loader, loading, openRecords, pieCanvas, pieChart } from
 
 // Purely presentational: the tiering, the per-band split, the bins and the
 // record filters all come from the server (apiClientSignalQuality in opensoho.go).
+// A traffic light ramp, each tier clearly apart from its neighbours.
 const COLORS = {
     excellent: "#32ad84",
-    good: "#59a14f",
-    fair: "#f28e2b",
-    poor: "#e05c30",
+    good: "#8cb43c",
+    fair: "#e6b800",
+    poor: "#f28e2b",
     critical: "#e34562",
 };
 
-// Red -> amber -> green, matching the danger / warning / success colors.
+// Red -> yellow -> green, like the tier colors.
 // Hardcoded so the badges and the track stay in sync in both color schemes.
 const STOPS = [
     { at: 0, color: [227, 69, 98] },
-    { at: 0.5, color: [255, 148, 77] },
+    { at: 0.5, color: [230, 184, 0] },
     { at: 1, color: [50, 173, 132] },
 ];
 
@@ -71,8 +72,8 @@ function signalScaleBars(series, scale, showLabels, onselect) {
                             return t.button(
                                 {
                                     type: "button",
-                                    className: "scale-badge",
-                                    style: `left: ${center * 100}%; background: ${gradientColor(center)}`,
+                                    className: "scale-badge tinted",
+                                    style: `left: ${center * 100}%; --c: ${gradientColor(center)}`,
                                     ariaLabel: app.attrs.tooltip(`${bin.count} clients, ${bin.label}`, "top"),
                                     onclick: () => onselect(bin),
                                 },

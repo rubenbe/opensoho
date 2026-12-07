@@ -5,6 +5,33 @@ export const PALETTE = [
     "#edc948", "#b07aa1", "#ff9da7", "#9c755f", "#bab0ac",
 ];
 
+/**
+ * Resolves a CSS color expression, such as a UI color variable (which may be
+ * a color-mix()), to a color the canvas understands.
+ *
+ * @param  {string} value E.g. "var(--surfaceTxtHintColor)".
+ * @return {string}
+ */
+export function themeColor(value) {
+    const probe = t.span({ style: `display:none; color: ${value}` });
+    document.body.appendChild(probe);
+    const color = getComputedStyle(probe).color;
+    probe.remove();
+    return color;
+}
+
+/**
+ * The tinted fill of a chart area (pie slice, legend swatch), so the
+ * saturated palette colors blend with the surface instead of glaring in the
+ * dark color scheme. Matches the .tinted CSS class (see css/dashboard.css).
+ *
+ * @param  {string} color
+ * @return {string}
+ */
+export function tint(color) {
+    return themeColor(`color-mix(in srgb, ${color} var(--chartFillOpacity), var(--surfaceColor))`);
+}
+
 let chartJsPromise;
 
 /**
@@ -78,6 +105,7 @@ export function pieCanvas({ legend = true, onclick } = {}) {
     let chart;
     let slices = [];
     let isDrawn = false;
+    let watcher;
 
     const canvas = t.canvas({
         className: "chart-canvas",
@@ -86,7 +114,7 @@ export function pieCanvas({ legend = true, onclick } = {}) {
                 type: "pie",
                 data: {
                     labels: [],
-                    datasets: [{ data: [], backgroundColor: [], borderWidth: 0 }],
+                    datasets: [{ data: [], backgroundColor: [], borderWidth: 1 }],
                 },
                 options: {
                     responsive: true,
@@ -102,7 +130,7 @@ export function pieCanvas({ legend = true, onclick } = {}) {
                         legend: legend
                             ? {
                                 position: "bottom",
-                                labels: { color: "#617079", boxWidth: 12, padding: 16 },
+                                labels: { boxWidth: 12, padding: 16 },
                             }
                             : { display: false },
                         tooltip: {
@@ -113,9 +141,11 @@ export function pieCanvas({ legend = true, onclick } = {}) {
                     },
                 },
             });
-            canvas.update(slices);
+            // the colors are resolved per color scheme
+            watcher = watch(() => app.store.activeColorScheme, () => canvas.update(slices));
         },
         onunmount: () => {
+            watcher?.unwatch();
             chart?.destroy();
             chart = null;
             isDrawn = false;
@@ -127,7 +157,16 @@ export function pieCanvas({ legend = true, onclick } = {}) {
         if (!chart) return;
         chart.data.labels = slices.map((s) => s.label);
         chart.data.datasets[0].data = slices.map((s) => s.value);
-        chart.data.datasets[0].backgroundColor = slices.map((s) => s.color);
+        const colors = slices.map((s) => themeColor(s.color));
+        const dataset = chart.data.datasets[0];
+        dataset.backgroundColor = colors.map(tint);
+        dataset.hoverBackgroundColor = colors;
+        dataset.borderColor = colors;
+        // a lone slice would show its border as a line from the center
+        dataset.borderWidth = slices.filter((s) => s.value > 0).length > 1 ? 1 : 0;
+        if (chart.options.plugins.legend.labels) {
+            chart.options.plugins.legend.labels.color = themeColor("var(--surfaceTxtHintColor)");
+        }
         // only animate the first draw, not the periodic refreshes
         chart.update(isDrawn ? "none" : undefined);
         isDrawn = slices.length > 0;
@@ -194,7 +233,7 @@ export function bandPieCharts(state, onselect) {
             columns.children[i].querySelector(".chart-legend").replaceChildren(...s.slices.map((slice) => {
                 return t.span(
                     { className: "legend-item" },
-                    t.span({ className: "legend-swatch", style: `background:${slice.color}` }),
+                    t.span({ className: "legend-swatch tinted", style: `--c: ${slice.color}` }),
                     `${slice.label}: ${slice.value}`,
                 );
             }));

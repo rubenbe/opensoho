@@ -16,17 +16,18 @@ A custom container image can be built using the `Dockerfile` in the repository.
 ### Docker Compose
 
 ```yaml
-opensoho:
-  image: ghcr.io/opensoho/opensoho:latest
-  container_name: opensoho
-  command: serve --http 0.0.0.0:8090
-  environment:
-    - OPENSOHO_SHARED_SECRET=LoNgExAmPleStrInGoF32cHarActeRs5
-  volumes:
-    - "./opensoho/pb_data:/ko-app/pb_data"
-  ports:
-    - 8090:8090
-  restart: unless-stopped
+services:
+  opensoho:
+    image: ghcr.io/opensoho/opensoho:latest
+    container_name: opensoho
+    command: serve --http 0.0.0.0:8090
+    environment:
+      - OPENSOHO_SHARED_SECRET=LoNgExAmPleStrInGoF32cHarActeRs5
+    volumes:
+      - "./opensoho/pb_data:/ko-app/pb_data"
+    ports:
+      - 8090:8090
+    restart: unless-stopped
 ```
 
 Mounting a volume to `/ko-app/pb_data` preserves your configuration and history across upgrades.

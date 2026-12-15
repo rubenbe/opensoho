@@ -137,14 +137,7 @@ func newPublisher(cfg Config) (*Publisher, error) {
 	opts.SetAutoReconnect(true)
 	opts.SetCleanSession(true)
 	opts.SetWill(serviceStatusTopic, payloadOffline, 1, true)
-	opts.SetOnConnectHandler(func(c paho.Client) {
-		c.Publish(serviceStatusTopic, 1, true, payloadOnline)
-		// Retained discovery configs may have been lost (e.g. broker restart);
-		// drop the cache so they are republished on the next telemetry.
-		p.mu.Lock()
-		p.published = map[string]bool{}
-		p.mu.Unlock()
-	})
+	opts.SetOnConnectHandler(p.onConnect)
 
 	p.client = paho.NewClient(opts)
 	token := p.client.Connect()
@@ -155,6 +148,16 @@ func newPublisher(cfg Config) (*Publisher, error) {
 		return p, fmt.Errorf("mqtt: connect to %s: %w", cfg.Broker, err)
 	}
 	return p, nil
+}
+
+// onConnect runs on every (re)connect: announce the service online and forget
+// which discovery configs were sent, since retained messages may have been lost
+// (e.g. broker restart) and must be republished on the next telemetry.
+func (p *Publisher) onConnect(c paho.Client) {
+	c.Publish(serviceStatusTopic, 1, true, payloadOnline)
+	p.mu.Lock()
+	p.published = map[string]bool{}
+	p.mu.Unlock()
 }
 
 // PublishPoE publishes a discovery config (once per connection) and the current

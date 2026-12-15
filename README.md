@@ -2,6 +2,8 @@
 
 # <img src="logo.svg" alt="OpenSOHO logo" width="40" /> OpenSOHO
 
+![Test coverage](https://img.shields.io/endpoint?url=https://raw.githubusercontent.com/opensoho/badges/main/coverage.json)
+
 Thanks for considering to support the project!
 
 <a href="https://www.buymeacoffee.com/rubenbe" target="_blank"><img src="https://cdn.buymeacoffee.com/buttons/default-orange.png" alt="Buy Me A Coffee" height="41" width="174"></a>

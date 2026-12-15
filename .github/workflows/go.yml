@@ -15,6 +15,8 @@ jobs:
 
   build:
     runs-on: ubuntu-latest
+    outputs:
+      coverage: ${{ steps.coverage.outputs.total }}
     steps:
     - uses: actions/checkout@v4
 
@@ -37,7 +39,45 @@ jobs:
       run: go build -v ./...
 
     - name: Test
-      run: go test -v ./...
+      run: go test -v -coverprofile=cover.out ./...
+
+    - name: Coverage total
+      id: coverage
+      run: |
+        total=$(go tool cover -func=cover.out | awk '/^total:/ {sub(/%/, "", $NF); print $NF}')
+        test -n "$total"
+        echo "total=$total" >> "$GITHUB_OUTPUT"
+        echo "Test coverage: $total%" >> "$GITHUB_STEP_SUMMARY"
+
+  # Publishes the shields.io endpoint file to opensoho/badges.
+  coverage-badge:
+    if: github.repository == 'rubenbe/opensoho' && github.event_name == 'push' && github.ref == 'refs/heads/main'
+    needs: build
+    runs-on: ubuntu-latest
+    permissions: {}
+    concurrency: coverage-badge
+    steps:
+    - uses: actions/checkout@v7 # opensoho/badges is a SHA-256 repo, needs >= v6.0.3
+      with:
+        repository: opensoho/badges
+        ref: main
+        ssh-key: ${{ secrets.BADGES_DEPLOY_KEY }}
+
+    - name: Update coverage badge
+      env:
+        TOTAL: ${{ needs.build.outputs.coverage }}
+      run: |
+        color=$(awk -v t="$TOTAL" 'BEGIN {print (t >= 75 ? "green" : t >= 50 ? "yellow" : "red")}')
+        printf '{"schemaVersion": 1, "label": "coverage", "message": "%s%%", "color": "%s"}\n' "$TOTAL" "$color" > coverage.json
+        git add coverage.json
+        if git diff --cached --quiet; then
+          echo "Coverage unchanged"
+          exit 0
+        fi
+        git config user.name "github-actions[bot]"
+        git config user.email "github-actions[bot]@users.noreply.github.com"
+        git commit -m "coverage: $TOTAL% (rubenbe/opensoho@$GITHUB_SHA)"
+        git push
 
   shellcheck:
     runs-on: ubuntu-latest

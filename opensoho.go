@@ -844,8 +844,9 @@ type Neighbor struct {
 }
 
 type GeneralInfo struct {
-	LocalTime int `json:"local_time"`
-	Uptime    int `json:"uptime"`
+	LocalTime int    `json:"local_time"`
+	Uptime    int    `json:"uptime"`
+	Hostname  string `json:"hostname"`
 }
 
 type MonitoringData struct {
@@ -3107,7 +3108,7 @@ func handleMonitoring(e *core.RequestEvent, app core.App, device *core.Record, c
 			fmt.Println(err)
 			return e.BadRequestError("Failed to parse json", err), report
 		}
-		report.radios = handleDeviceMonitoring(app, device, collection, payload, agentTime)
+		report.radios = handleDeviceMonitoring(app, device, collection, payload, agentTime, current)
 	default:
 		errormsg := fmt.Sprintf(`Invalid type '%s' in JSON`, envelope.Type)
 		fmt.Println(errormsg)
@@ -3119,7 +3120,7 @@ func handleMonitoring(e *core.RequestEvent, app core.App, device *core.Record, c
 // handleDeviceMonitoring stores a DeviceMonitoring report from the OpenWISP
 // agent and returns the radios it mentions. A part of the report that can't be
 // stored is logged and skipped, the agent would only resend the same report.
-func handleDeviceMonitoring(app core.App, device *core.Record, collection *core.Collection, payload MonitoringData, agentTime string) map[int]Radio {
+func handleDeviceMonitoring(app core.App, device *core.Record, collection *core.Collection, payload MonitoringData, agentTime string, current bool) map[int]Radio {
 	radios := make(map[int]Radio)
 	interfacecollection, _ := app.FindCachedCollectionByNameOrId("interfaces")
 	wificollection, _ := app.FindCachedCollectionByNameOrId("wifi_ssids")
@@ -3215,9 +3216,30 @@ func handleDeviceMonitoring(app core.App, device *core.Record, collection *core.
 
 	storeResourceSample(app, device, payload.Resources, payload.General.Uptime, sampleTime)
 
+	if current {
+		storeDeviceHostname(app, device, payload.General.Hostname)
+	}
+
 	//current := e.Request.URL.Query().Get("current")
 	fmt.Println(payload.Type, "@", agentTime)
 	return radios
+}
+
+// storeDeviceHostname stores the hostname the device reports as its name.
+// Only called for a live report: a replayed one may predate a rename. Until
+// the device runs the generated config, its hostname is the one it came with,
+// not ours. The config sets the hostname to the normalized name, so a name
+// that normalizes to the reported hostname is kept as the user wrote it.
+func storeDeviceHostname(app core.App, device *core.Record, hostname string) {
+	if hostname == "" || !records.NewDevice(device).IsConfigApplied() ||
+		normalizeHostname(device.GetString("name")) == hostname {
+		return
+	}
+	device.Set("name", hostname)
+	if err := app.Save(device); err != nil {
+		app.Logger().Error("Failed to store device hostname",
+			"device", device.Id, "hostname", hostname, "error", err)
+	}
 }
 
 // storeClientSample appends the byte counters and signal (dBm) of one

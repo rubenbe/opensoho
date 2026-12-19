@@ -3524,6 +3524,54 @@ func postResourcesMonitoring(t *testing.T, app core.App, device *core.Record, cl
 	assert.Nil(t, response)
 }
 
+func TestHandleMonitoringStoresHostname(t *testing.T) {
+	app, _ := tests.NewTestApp()
+	defer app.Cleanup()
+
+	vlancollection := setupVlanCollection(t, app)
+	wificollection := setupWifiCollection(t, app, vlancollection)
+	clientcollection := setupClientsCollection(t, app)
+	devicecollection := setupDeviceCollection(t, app, wificollection)
+
+	d := core.NewRecord(devicecollection)
+	d.Set("name", "Keuken AP")
+	d.Set("health_status", "healthy")
+	d.Set("config_status", "modified")
+	assert.Nil(t, app.Save(d))
+
+	body := func(hostname string) string {
+		return `{"type": "DeviceMonitoring", "interfaces": [], "general": {"hostname": "` + hostname + `"}}`
+	}
+	stored := func() string {
+		r, err := app.FindRecordById("devices", d.Id)
+		assert.Nil(t, err)
+		return r.GetString("name")
+	}
+
+	// The config isn't applied yet, the device still has its own hostname
+	postResourcesMonitoring(t, app, d, clientcollection, "current=true", body("OpenWrt"))
+	assert.Equal(t, "Keuken AP", stored())
+
+	d.Set("config_status", "applied")
+	assert.Nil(t, app.Save(d))
+
+	// A replayed report may predate the current hostname
+	postResourcesMonitoring(t, app, d, clientcollection, "time=01-10-2026_08:00:00.000000", body("OpenWrt"))
+	assert.Equal(t, "Keuken AP", stored())
+
+	// The hostname we configured keeps the name as the user wrote it
+	postResourcesMonitoring(t, app, d, clientcollection, "current=true", body("Keuken-AP"))
+	assert.Equal(t, "Keuken AP", stored())
+
+	// A report without a hostname keeps the name
+	postResourcesMonitoring(t, app, d, clientcollection, "current=true", `{"type": "DeviceMonitoring", "interfaces": []}`)
+	assert.Equal(t, "Keuken AP", stored())
+
+	// A hostname changed on the device becomes the name
+	postResourcesMonitoring(t, app, d, clientcollection, "current=true", body("garage"))
+	assert.Equal(t, "garage", stored())
+}
+
 func TestHandleMonitoringStoresResourceSamples(t *testing.T) {
 	app, _ := tests.NewTestApp()
 	defer app.Cleanup()

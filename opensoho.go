@@ -3746,31 +3746,64 @@ func bindAppHooks(app core.App, shared_secret string, enableNewDevices bool) {
 }
 
 func saveDeviceConfig(app core.App, record *core.Record, data []byte, checksum string) error {
-	filename := checksum + ".tar.gz"
-	//os.WriteFile(record.GetString("name")+"_"+checksum+".tar.gz", data, 0644)
-	if strings.SplitN(record.GetString("config"), "_", 2)[0] != checksum {
-		f, err := filesystem.NewFileFromBytes(data, filename)
-		if err != nil {
+	changed, err := setDeviceConfig(record, data, checksum)
+	if err != nil || !changed {
+		return err
+	}
+	// A new record isn't persisted yet, so app.Save() here would re-enter
+	// the create pipeline - including this same hook - and recurse forever
+	// (issue #62). Just set the fields; the in-flight create saves them.
+	if !record.IsNew() {
+		if err := app.Save(record); err != nil {
 			return err
 		}
-
-		fmt.Println(filename)
-		record.Set("config", f)
-		record.Set("config_status", "modified")
-
-		// A new record isn't persisted yet, so app.Save() here would re-enter
-		// the create pipeline - including this same hook - and recurse forever
-		// (issue #62). Just set the fields; the in-flight create saves them.
-		if !record.IsNew() {
-			if err := app.Save(record); err != nil {
-				return err
-			}
-		}
-		fmt.Println("SAVED NEW CONFIG TO RECORD", record.GetString("config"), filename)
-	} else {
-		fmt.Println("record config up to date")
 	}
 	return nil
+}
+
+// setDeviceConfig puts a generated config on the record without saving it,
+// and marks the config modified. It reports whether the config changed: an
+// unchanged checksum leaves the record alone, so config_status stays applied.
+func setDeviceConfig(record *core.Record, data []byte, checksum string) (bool, error) {
+	if strings.SplitN(record.GetString("config"), "_", 2)[0] == checksum {
+		fmt.Println("record config up to date")
+		return false, nil
+	}
+	filename := checksum + ".tar.gz"
+	f, err := filesystem.NewFileFromBytes(data, filename)
+	if err != nil {
+		return false, err
+	}
+	fmt.Println(filename)
+	record.Set("config", f)
+	record.Set("config_status", "modified")
+	return true, nil
+}
+
+// onDeviceUpdateRequest validates a device edited in the UI or the API and
+// regenerates its config.
+func onDeviceUpdateRequest(e *core.RecordRequestEvent) error {
+	if err := validateDevice(e.Record); err != nil {
+		return err
+	}
+	regenerateUpdatedDeviceConfig(e.App, e.Record)
+	return e.Next()
+}
+
+// regenerateUpdatedDeviceConfig regenerates the config of a device the user
+// is updating, so a change that ends up in the config (its name is the
+// hostname) marks it modified right away instead of at the device's next
+// checksum poll. The fields are set on the record of the update in progress,
+// not saved separately. A failure is only logged: the checksum poll retries.
+func regenerateUpdatedDeviceConfig(app core.App, record *core.Record) {
+	data, checksum, err := generateDeviceConfig(app, record)
+	if err == nil {
+		_, err = setDeviceConfig(record, data, checksum)
+	}
+	if err != nil {
+		app.Logger().Error("Failed to regenerate device config",
+			"device", record.Id, "error", err)
+	}
 }
 
 func GetDataDirPath() (string, error) {
@@ -3949,12 +3982,7 @@ func main() {
 		return e.Next()
 	})
 
-	app.OnRecordUpdateRequest("devices").BindFunc(func(e *core.RecordRequestEvent) error {
-		if err := validateDevice(e.Record); err != nil {
-			return err
-		}
-		return e.Next()
-	})
+	app.OnRecordUpdateRequest("devices").BindFunc(onDeviceUpdateRequest)
 
 	app.OnRecordDeleteRequest("devices").BindFunc(func(e *core.RecordRequestEvent) error {
 		return deviceDeleteError(e.Record.GetString("name"), e.Next())

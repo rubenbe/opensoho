@@ -247,6 +247,63 @@ func TestDeviceCreateDoesNotRecurse(t *testing.T) {
 	assert.True(t, exists)
 }
 
+// updateDeviceRequest saves record through the update request hooks, as an
+// edit in the UI or the API does.
+func updateDeviceRequest(t *testing.T, app core.App, record *core.Record) {
+	event := &core.RecordRequestEvent{
+		RequestEvent: &core.RequestEvent{App: app},
+		Collection:   record.Collection(),
+		Record:       record,
+	}
+	err := app.OnRecordUpdateRequest().Trigger(event, func(e *core.RecordRequestEvent) error {
+		return e.App.Save(e.Record)
+	})
+	assert.Nil(t, err)
+}
+
+func TestDeviceUpdateRegeneratesConfig(t *testing.T) {
+	app, _ := tests.NewTestApp()
+	defer app.Cleanup()
+	devicecollection := setupConfigGenCollections(t, app)
+	clientcollection, err := app.FindCollectionByNameOrId("clients")
+	assert.Nil(t, err)
+	bindAppHooks(app, "testsecret", true)
+	app.OnRecordUpdateRequest("devices").BindFunc(onDeviceUpdateRequest)
+
+	d := core.NewRecord(devicecollection)
+	d.Set("name", "Keuken AP")
+	d.Set("health_status", "healthy")
+	assert.Nil(t, app.Save(d))
+	// The device downloaded and applied its config
+	d.Set("config_status", "applied")
+	assert.Nil(t, app.Save(d))
+	appliedConfig := d.GetString("config")
+
+	// An update that doesn't end up in the config leaves it applied
+	d.Set("notes", "next to the fridge")
+	updateDeviceRequest(t, app, d)
+	d, err = app.FindRecordById("devices", d.Id)
+	assert.Nil(t, err)
+	assert.Equal(t, "applied", d.GetString("config_status"))
+	assert.Equal(t, appliedConfig, d.GetString("config"))
+
+	// A rename changes the hostname in the config
+	d.Set("name", "Living AP")
+	updateDeviceRequest(t, app, d)
+	d, err = app.FindRecordById("devices", d.Id)
+	assert.Nil(t, err)
+	assert.Equal(t, "modified", d.GetString("config_status"))
+	assert.NotEqual(t, appliedConfig, d.GetString("config"))
+
+	// Until the device applies it, it still reports the old hostname, which
+	// must not undo the rename
+	postResourcesMonitoring(t, app, d, clientcollection, "current=true",
+		`{"type": "DeviceMonitoring", "interfaces": [], "general": {"hostname": "Keuken-AP"}}`)
+	d, err = app.FindRecordById("devices", d.Id)
+	assert.Nil(t, err)
+	assert.Equal(t, "Living AP", d.GetString("name"))
+}
+
 func TestRegisterEndpoint(t *testing.T) {
 	// setup the test ApiScenario app instance
 	setupTestApp := func(t testing.TB) *tests.TestApp {

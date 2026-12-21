@@ -40,6 +40,33 @@ export function deviceHealthChart() {
     return { el: pieChart(state, canvas), load };
 }
 
+export function openwrtVersionChart() {
+    const state = store({ isLoading: false });
+
+    const canvas = pieCanvas({
+        onclick: (slice) => openRecords("devices", slice.filter),
+    });
+
+    async function load() {
+        await loading(state, async () => {
+            const res = await app.pb.send("/api/v1/openwrt-versions", {
+                method: "GET",
+                requestKey: "openwrt_versions",
+            });
+
+            canvas.update((res.versions || []).map(({ version, count, os }, i) => ({
+                label: version || "Unknown",
+                value: count,
+                color: version ? PALETTE[i % PALETTE.length] : "#a5b0c0",
+                // the exact os values, as os ~ "24.10.1" also matches 24.10.10
+                filter: os.map((value) => app.pb.filter("os = {:value}", { value })).join(" || "),
+            })));
+        });
+    }
+
+    return { el: pieChart(state, canvas), load };
+}
+
 export function clientsPerDeviceChart() {
     const state = store({ isLoading: false });
 

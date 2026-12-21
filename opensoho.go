@@ -3944,6 +3944,7 @@ func main() {
 			e.Router.GET("/api/v1/frequency-overview", apiFrequencyOverview).Bind(apis.RequireAuth())
 			e.Router.GET("/api/v1/network-overview", apiNetworkOverview).Bind(apis.RequireAuth())
 			e.Router.GET("/api/v1/wifi-versions", apiWifiVersions).Bind(apis.RequireAuth())
+			e.Router.GET("/api/v1/openwrt-versions", apiOpenwrtVersions).Bind(apis.RequireAuth())
 			e.Router.GET("/api/v1/client-signal-quality", apiClientSignalQuality).Bind(apis.RequireAuth())
 			e.Router.GET("/api/v1/device-resources/{device}", apiDeviceResources).Bind(apis.RequireAuth())
 			e.Router.GET("/api/v1/client-resources/{client}", apiClientResources).Bind(apis.RequireAuth())

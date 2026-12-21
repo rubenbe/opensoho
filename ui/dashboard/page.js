@@ -3,7 +3,7 @@ import { clientHistoryChart } from "./clients.js";
 import { frequencyOverview } from "./frequency.js";
 import { networkOverview } from "./network.js";
 import { resourceHistoryChart } from "./resources.js";
-import { clientsPerChannelChart, clientsPerDeviceChart, deviceHealthChart, wifiVersionChart } from "./pies.js";
+import { clientsPerChannelChart, clientsPerDeviceChart, deviceHealthChart, openwrtVersionChart, wifiVersionChart } from "./pies.js";
 import { clientSignalQualityChart } from "./signal.js";
 
 const SIGNAL_SPLIT_STORAGE_KEY = "dashboard_signal_split_by_band";
@@ -87,6 +87,7 @@ export async function pageDashboard() {
     });
 
     const deviceHealth = deviceHealthChart();
+    const openwrtVersions = openwrtVersionChart();
     const clientsPerDevice = clientsPerDeviceChart();
     const clientsPerChannel = clientsPerChannelChart();
     const wifiVersions = wifiVersionChart();
@@ -98,6 +99,7 @@ export async function pageDashboard() {
 
     const cards = [
         deviceHealth,
+        openwrtVersions,
         clientsPerDevice,
         clientsPerChannel,
         wifiVersions,
@@ -137,6 +139,7 @@ export async function pageDashboard() {
             t.div(
                 { className: "dashboard-grid" },
                 card("Device Health", deviceHealth.el),
+                card("OpenWrt Versions", openwrtVersions.el),
                 card("Clients per Device", clientsPerDevice.el),
                 card("Clients per Channel", clientsPerChannel.el),
                 card("AP WiFi Versions", wifiVersions.el),

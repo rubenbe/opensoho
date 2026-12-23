@@ -1707,6 +1707,16 @@ func generateWifiConfig(wifirecord WifiRecord, wifiid int, radio uint, app core.
 		dynamicVlanOption = "        option dynamic_vlan '1'\n"
 	}
 
+	// The band is unknown until the device has reported its radios, in which
+	// case OpenWrt's default mobility domain is used.
+	mobilityDomainOption := ""
+	if wifi.GetBool("ieee80211r") && radioProxy != nil {
+		bands := radioBandCandidates(app, radioProxy.ProxyRecord())
+		if domain := getMobilityDomain(app, wifi, device, bands); domain != "" {
+			mobilityDomainOption = fmt.Sprintf("        option mobility_domain '%s'\n", domain)
+		}
+	}
+
 	return fmt.Sprintf(`
 config wifi-iface '%s'
         option device 'radio%d'
@@ -1726,7 +1736,7 @@ config wifi-iface '%s'
 %s        option dtim_period '%d'
         option ft_over_ds '0'
         option ft_psk_generate_local '%d'
-%s%s%s%s`,
+%s%s%s%s%s`,
 			ifaceName, radio, vlanName, disabled,
 			uciQuote(ssid), encryption, uciQuote(key),
 			wifi.GetInt("hidden"),
@@ -1738,7 +1748,7 @@ config wifi-iface '%s'
 			ieee80211vOptions,
 			dtim,
 			ftPskGenerateLocal(encryption),
-			rnrOption, dynamicVlanOption,
+			mobilityDomainOption, rnrOption, dynamicVlanOption,
 			steeringconfig, clientpskconfig),
 		len(clientpskconfig) > 0
 }
@@ -1830,22 +1840,50 @@ func generateLedConfigs(leds []*core.Record) string {
 	return output
 }
 
-func isWifiEnabledOnBand(wifi WifiRecord, band string, device *core.Record, app core.App) bool {
-	record, err := app.FindFirstRecordByFilter(
+// findWifiAps returns every wifi_aps record that puts the SSID on the device,
+// oldest first. There can be several, e.g. one per band.
+func findWifiAps(app core.App, wifi *core.Record, device *core.Record) ([]*core.Record, error) {
+	return app.FindRecordsByFilter(
 		"wifi_aps",
 		"device ~ {:device} && wifi ~ {:wifi}",
-		dbx.Params{"device": device.Id},
-		dbx.Params{"wifi": wifi.Record.Id},
+		"created,id", 0, 0,
+		dbx.Params{"device": device.Id, "wifi": wifi.Id},
 	)
+}
+
+func isWifiEnabledOnBand(wifi WifiRecord, band string, device *core.Record, app core.App) bool {
+	aps, err := findWifiAps(app, wifi.Record, device)
 	if err != nil {
 		return false
 	}
-	for _, b := range record.GetStringSlice("band") {
-		if b == band {
+	for _, ap := range aps {
+		if slices.Contains(ap.GetStringSlice("band"), band) {
 			return true
 		}
 	}
 	return false
+}
+
+// getMobilityDomain returns the 802.11r mobility domain configured for the SSID
+// on the device for any of the given bands. The oldest matching record that has
+// one wins. Empty means OpenWrt's default, which is derived from the SSID.
+func getMobilityDomain(app core.App, wifi *core.Record, device *core.Record, bands []string) string {
+	aps, err := findWifiAps(app, wifi, device)
+	if err != nil {
+		return ""
+	}
+	for _, ap := range aps {
+		domain := ap.GetString("mobility_domain")
+		if domain == "" {
+			continue
+		}
+		for _, band := range ap.GetStringSlice("band") {
+			if slices.Contains(bands, band) {
+				return domain
+			}
+		}
+	}
+	return ""
 }
 
 // radioBandCandidates returns the bands a radio can serve an SSID on: the one

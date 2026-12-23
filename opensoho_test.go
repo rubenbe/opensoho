@@ -9998,6 +9998,15 @@ func setupWifiApsCollection(t *testing.T, app core.App, devicecollection *core.C
 		MaxSelect: 3,
 		Values:    []string{"2.4", "5", "6"},
 	})
+	col.Fields.Add(&core.TextField{
+		Name:    "mobility_domain",
+		Max:     4,
+		Pattern: "^([0-9a-fA-F]{4})?$",
+	})
+	col.Fields.Add(&core.AutodateField{
+		Name:     "created",
+		OnCreate: true,
+	})
 	err := app.Save(col)
 	assert.Equal(t, nil, err)
 	return col
@@ -10363,6 +10372,87 @@ func TestGenerateWifiConfigsRnr(t *testing.T) {
 
 	output, _ = generateWifiConfigs([]WifiRecord{wr}, 3, app, device)
 	assert.NotContains(t, output, "option rnr")
+}
+
+// TestGenerateWifiConfigsMobilityDomain verifies that the 802.11r mobility
+// domain can be shared by all bands or split per band via separate wifi_aps
+// records.
+func TestGenerateWifiConfigsMobilityDomain(t *testing.T) {
+	type apSpec struct {
+		bands  []string
+		domain string
+	}
+	cases := []struct {
+		name     string
+		ft       bool
+		aps      []apSpec
+		expected []string // per radio: 2.4, 5; "" means no option
+	}{
+		{"unset", true, []apSpec{{[]string{"2.4", "5"}, ""}}, []string{"", ""}},
+		{"shared", true, []apSpec{{[]string{"2.4", "5"}, "a1b2"}}, []string{"a1b2", "a1b2"}},
+		{"split per band", true, []apSpec{{[]string{"2.4"}, "a1b2"}, {[]string{"5"}, "c3d4"}}, []string{"a1b2", "c3d4"}},
+		{"one band only", true, []apSpec{{[]string{"2.4"}, ""}, {[]string{"5"}, "c3d4"}}, []string{"", "c3d4"}},
+		{"802.11r disabled", false, []apSpec{{[]string{"2.4", "5"}, "a1b2"}}, []string{"", ""}},
+	}
+
+	for _, tc := range cases {
+		t.Run(tc.name, func(t *testing.T) {
+			app, err := tests.NewTestApp()
+			assert.Nil(t, err)
+			defer app.Cleanup()
+
+			vlancollection := setupVlanCollection(t, app)
+			wificollection := setupWifiCollection(t, app, vlancollection)
+			clientcollection := setupClientsCollection(t, app)
+			devicecollection := setupDeviceCollection(t, app, wificollection)
+			setupClientSteeringCollection(t, app, clientcollection, devicecollection, wificollection)
+			radiocollection := setupRadioCollection(t, app, devicecollection)
+			wifiapscollection := setupWifiApsCollection(t, app, devicecollection, wificollection)
+
+			device := core.NewRecord(devicecollection)
+			device.Set("name", "test_device")
+			device.Set("health_status", "healthy")
+			assert.Nil(t, app.Save(device))
+
+			w := core.NewRecord(wificollection)
+			w.Set("ssid", "test_ssid")
+			w.Set("key", "test_key")
+			w.Set("encryption", "psk2+ccmp")
+			w.Set("ieee80211r", true)
+			w.Set("enabled", true)
+			assert.Nil(t, app.Save(w))
+			w.Set("ieee80211r", tc.ft)
+
+			for _, spec := range tc.aps {
+				ap := core.NewRecord(wifiapscollection)
+				ap.Set("device", device.Id)
+				ap.Set("wifi", w.Id)
+				ap.Set("band", spec.bands)
+				ap.Set("mobility_domain", spec.domain)
+				assert.Nil(t, app.Save(ap))
+			}
+
+			for i, frequency := range []int{2412, 5180} {
+				radio := core.NewRecord(radiocollection)
+				radio.Set("device", device.Id)
+				radio.Set("radio", i)
+				radio.Set("frequency", frequency)
+				radio.Set("tx_power_mode", "auto")
+				radio.Set("enabled", true)
+				assert.Nil(t, app.Save(radio))
+			}
+
+			output, _ := generateWifiConfigs([]WifiRecord{{Record: w}}, 2, app, device)
+			for i, domain := range tc.expected {
+				block := extractWifiIfaceBlock(t, output, fmt.Sprintf("wifi_0_radio%d", i))
+				if domain == "" {
+					assert.NotContains(t, block, "option mobility_domain")
+				} else {
+					assert.Contains(t, block, fmt.Sprintf("        option mobility_domain '%s'\n", domain))
+				}
+			}
+		})
+	}
 }
 
 // extractWifiIfaceBlock returns the "config wifi-iface" block for the given

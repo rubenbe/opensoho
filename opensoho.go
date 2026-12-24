@@ -4166,8 +4166,9 @@ func validateWifiApsBands(record *core.Record) error {
 }
 
 // validateWifiApsOverlap rejects a wifi_aps record that covers the same device,
-// SSID and band as another one, since their settings (e.g. the mobility domain)
-// could contradict each other. Separate records per band are fine.
+// SSID and band as another one when either sets a mobility domain, since it
+// would be ambiguous which one applies. Without a mobility domain overlapping
+// records are harmless, and separate records per band are always fine.
 func validateWifiApsOverlap(app core.App, record *core.Record) error {
 	others, err := app.FindAllRecords("wifi_aps")
 	if err != nil {
@@ -4175,6 +4176,9 @@ func validateWifiApsOverlap(app core.App, record *core.Record) error {
 	}
 	for _, other := range others {
 		if other.Id == record.Id {
+			continue
+		}
+		if record.GetString("mobility_domain") == "" && other.GetString("mobility_domain") == "" {
 			continue
 		}
 		device := firstCommon(record.GetStringSlice("device"), other.GetStringSlice("device"))
@@ -4195,7 +4199,7 @@ func validateWifiApsOverlap(app core.App, record *core.Record) error {
 		return apis.NewBadRequestError("Failed to save record.", validation.Errors{
 			"band": validation.NewError(
 				"validation_wifi_aps_overlap",
-				fmt.Sprintf("SSID %q on device %q is already configured for %s GHz in record %s.", ssid, deviceName, band, other.Id),
+				fmt.Sprintf("SSID %q on device %q is already configured for %s GHz in record %s; records with a mobility domain cannot overlap.", ssid, deviceName, band, other.Id),
 			),
 		})
 	}

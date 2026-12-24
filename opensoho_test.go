@@ -10497,9 +10497,20 @@ func TestValidateWifiApsOverlap(t *testing.T) {
 	assert.Nil(t, validateWifiApsOverlap(app, existing))
 	assert.Nil(t, app.Save(existing))
 
+	// Overlaps are fine as long as neither record sets a mobility domain.
+	overlapping := newAp([]string{d1}, []string{w1}, []string{"2.4"})
+	assert.Nil(t, validateWifiApsOverlap(app, overlapping))
+
+	// Only the new record sets one.
+	overlapping.Set("mobility_domain", "c3d4")
+	assert.Error(t, validateWifiApsOverlap(app, overlapping))
+
 	// Updating a record must not conflict with itself.
 	existing.Set("mobility_domain", "a1b2")
 	assert.Nil(t, validateWifiApsOverlap(app, existing))
+	assert.Nil(t, app.Save(existing))
+
+	// From here on only the existing record sets one.
 
 	// Differing in just one of band, SSID or device is enough.
 	assert.Nil(t, validateWifiApsOverlap(app, newAp([]string{d1, d2}, []string{w1, w2}, []string{"5"})))

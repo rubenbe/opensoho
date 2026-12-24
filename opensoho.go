@@ -4045,11 +4045,17 @@ func main() {
 		if err := validateWifiApsBands(e.Record); err != nil {
 			return err
 		}
+		if err := validateWifiApsOverlap(e.App, e.Record); err != nil {
+			return err
+		}
 		return e.Next()
 	})
 
 	app.OnRecordUpdateRequest("wifi_aps").BindFunc(func(e *core.RecordRequestEvent) error {
 		if err := validateWifiApsBands(e.Record); err != nil {
+			return err
+		}
+		if err := validateWifiApsOverlap(e.App, e.Record); err != nil {
 			return err
 		}
 		return e.Next()
@@ -4157,6 +4163,53 @@ func validateWifiApsBands(record *core.Record) error {
 		),
 	}
 	return apis.NewBadRequestError("Failed to save record.", errs)
+}
+
+// validateWifiApsOverlap rejects a wifi_aps record that covers the same device,
+// SSID and band as another one, since their settings (e.g. the mobility domain)
+// could contradict each other. Separate records per band are fine.
+func validateWifiApsOverlap(app core.App, record *core.Record) error {
+	others, err := app.FindAllRecords("wifi_aps")
+	if err != nil {
+		return err
+	}
+	for _, other := range others {
+		if other.Id == record.Id {
+			continue
+		}
+		device := firstCommon(record.GetStringSlice("device"), other.GetStringSlice("device"))
+		wifi := firstCommon(record.GetStringSlice("wifi"), other.GetStringSlice("wifi"))
+		band := firstCommon(record.GetStringSlice("band"), other.GetStringSlice("band"))
+		if device == "" || wifi == "" || band == "" {
+			continue
+		}
+
+		// Prefer readable names, the ids are only a fallback.
+		deviceName, ssid := device, wifi
+		if r, err := app.FindRecordById("devices", device); err == nil {
+			deviceName = r.GetString("name")
+		}
+		if r, err := app.FindRecordById("wifi_ssids", wifi); err == nil {
+			ssid = r.GetString("ssid")
+		}
+		return apis.NewBadRequestError("Failed to save record.", validation.Errors{
+			"band": validation.NewError(
+				"validation_wifi_aps_overlap",
+				fmt.Sprintf("SSID %q on device %q is already configured for %s GHz in record %s.", ssid, deviceName, band, other.Id),
+			),
+		})
+	}
+	return nil
+}
+
+// firstCommon returns the first value of a that is also in b, or "".
+func firstCommon(a, b []string) string {
+	for _, v := range a {
+		if slices.Contains(b, v) {
+			return v
+		}
+	}
+	return ""
 }
 
 func validateDevice(record *core.Record) error {

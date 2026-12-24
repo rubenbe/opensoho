@@ -10455,6 +10455,73 @@ func TestGenerateWifiConfigsMobilityDomain(t *testing.T) {
 	}
 }
 
+func TestValidateWifiApsOverlap(t *testing.T) {
+	app, err := tests.NewTestApp()
+	assert.Nil(t, err)
+	defer app.Cleanup()
+
+	vlancollection := setupVlanCollection(t, app)
+	wificollection := setupWifiCollection(t, app, vlancollection)
+	devicecollection := setupDeviceCollection(t, app, wificollection)
+	wifiapscollection := setupWifiApsCollection(t, app, devicecollection, wificollection)
+
+	newDevice := func(name string) string {
+		d := core.NewRecord(devicecollection)
+		d.Set("name", name)
+		d.Set("health_status", "healthy")
+		assert.Nil(t, app.Save(d))
+		return d.Id
+	}
+	newWifi := func(ssid string) string {
+		w := core.NewRecord(wificollection)
+		w.Set("ssid", ssid)
+		w.Set("key", "test_key")
+		w.Set("encryption", "psk2+ccmp")
+		w.Set("ieee80211r", true)
+		w.Set("enabled", true)
+		assert.Nil(t, app.Save(w))
+		return w.Id
+	}
+	d1, d2, d3 := newDevice("ap1"), newDevice("ap2"), newDevice("ap3")
+	w1, w2, w3 := newWifi("home"), newWifi("guest"), newWifi("iot")
+
+	newAp := func(devices, wifis, bands []string) *core.Record {
+		r := core.NewRecord(wifiapscollection)
+		r.Set("device", devices)
+		r.Set("wifi", wifis)
+		r.Set("band", bands)
+		return r
+	}
+
+	existing := newAp([]string{d1, d2}, []string{w1, w2}, []string{"2.4"})
+	assert.Nil(t, validateWifiApsOverlap(app, existing))
+	assert.Nil(t, app.Save(existing))
+
+	// Updating a record must not conflict with itself.
+	existing.Set("mobility_domain", "a1b2")
+	assert.Nil(t, validateWifiApsOverlap(app, existing))
+
+	// Differing in just one of band, SSID or device is enough.
+	assert.Nil(t, validateWifiApsOverlap(app, newAp([]string{d1, d2}, []string{w1, w2}, []string{"5"})))
+	assert.Nil(t, validateWifiApsOverlap(app, newAp([]string{d1}, []string{w3}, []string{"2.4"})))
+	assert.Nil(t, validateWifiApsOverlap(app, newAp([]string{d3}, []string{w1}, []string{"2.4"})))
+
+	// A partial overlap in all three is rejected, naming the conflict.
+	err = validateWifiApsOverlap(app, newAp([]string{d3, d2}, []string{w3, w2}, []string{"5", "2.4"}))
+	var apiErr *router.ApiError
+	assert.True(t, errors.As(err, &apiErr))
+	errs, ok := apiErr.RawData().(validation.Errors)
+	assert.True(t, ok)
+	assert.Contains(t, errs, "band")
+	assert.Contains(t, errs["band"].Error(), `SSID "guest" on device "ap2" is already configured for 2.4 GHz`)
+
+	// Editing a valid record into an overlap is rejected too.
+	other := newAp([]string{d1}, []string{w1}, []string{"5"})
+	assert.Nil(t, app.Save(other))
+	other.Set("band", []string{"2.4", "5"})
+	assert.Error(t, validateWifiApsOverlap(app, other))
+}
+
 // extractWifiIfaceBlock returns the "config wifi-iface" block for the given
 // interface name out of a generated multi-interface config, for assertions
 // that must not accidentally match another interface's options.

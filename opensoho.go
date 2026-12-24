@@ -4136,10 +4136,31 @@ func validateWifiApsRequest(e *core.RecordRequestEvent) error {
 	if err := validateWifiApsBands(e.Record); err != nil {
 		return err
 	}
+	if err := validateWifiApsMobilityDomain(e.Record); err != nil {
+		return err
+	}
 	if err := validateWifiApsOverlap(e.App, e.Record); err != nil {
 		return err
 	}
 	return e.Next()
+}
+
+var mobilityDomainPattern = regexp.MustCompile(`^[0-9a-fA-F]{4}$`)
+
+// validateWifiApsMobilityDomain mirrors the pattern on the mobility_domain
+// field. It runs before the built-in field validation, only to replace the raw
+// pattern error by a friendlier message.
+func validateWifiApsMobilityDomain(record *core.Record) error {
+	domain := record.GetString("mobility_domain")
+	if domain == "" || mobilityDomainPattern.MatchString(domain) {
+		return nil
+	}
+	return apis.NewBadRequestError("Failed to save record.", validation.Errors{
+		"mobility_domain": validation.NewError(
+			"validation_invalid_mobility_domain",
+			"The mobility domain must be exactly 4 hexadecimal characters (0-9, a-f), e.g. a1b2. Leave it empty to use the OpenWrt default.",
+		),
+	})
 }
 
 func validateWifiApsBands(record *core.Record) error {

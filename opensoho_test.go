@@ -10455,6 +10455,32 @@ func TestGenerateWifiConfigsMobilityDomain(t *testing.T) {
 	}
 }
 
+func TestValidateWifiApsMobilityDomain(t *testing.T) {
+	collection := core.NewBaseCollection("wifi_aps")
+	collection.Fields.Add(&core.TextField{Name: "mobility_domain"})
+
+	validate := func(domain string) error {
+		r := core.NewRecord(collection)
+		r.Set("mobility_domain", domain)
+		return validateWifiApsMobilityDomain(r)
+	}
+
+	for _, domain := range []string{"", "a1b2", "A1B2", "0000", "ffff"} {
+		assert.Nil(t, validate(domain), "%q should be valid", domain)
+	}
+
+	for _, domain := range []string{"a1b", "a1b2c", "g1b2", "0xa1", "a1 2", " a1b2", "a1b2\n"} {
+		err := validate(domain)
+		var apiErr *router.ApiError
+		if !assert.True(t, errors.As(err, &apiErr), "%q should be invalid", domain) {
+			continue
+		}
+		errs, ok := apiErr.RawData().(validation.Errors)
+		assert.True(t, ok)
+		assert.Contains(t, errs["mobility_domain"].Error(), "exactly 4 hexadecimal characters")
+	}
+}
+
 func TestValidateWifiApsOverlap(t *testing.T) {
 	app, err := tests.NewTestApp()
 	assert.Nil(t, err)

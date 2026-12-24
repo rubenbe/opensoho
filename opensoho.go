@@ -4041,25 +4041,8 @@ func main() {
 		return e.Next()
 	})
 
-	app.OnRecordCreateRequest("wifi_aps").BindFunc(func(e *core.RecordRequestEvent) error {
-		if err := validateWifiApsBands(e.Record); err != nil {
-			return err
-		}
-		if err := validateWifiApsOverlap(e.App, e.Record); err != nil {
-			return err
-		}
-		return e.Next()
-	})
-
-	app.OnRecordUpdateRequest("wifi_aps").BindFunc(func(e *core.RecordRequestEvent) error {
-		if err := validateWifiApsBands(e.Record); err != nil {
-			return err
-		}
-		if err := validateWifiApsOverlap(e.App, e.Record); err != nil {
-			return err
-		}
-		return e.Next()
-	})
+	app.OnRecordCreateRequest("wifi_aps").BindFunc(validateWifiApsRequest)
+	app.OnRecordUpdateRequest("wifi_aps").BindFunc(validateWifiApsRequest)
 
 	// OnRecordValidate (instead of the create/update request hooks) so internal
 	// app.Save() calls are covered too. The built-in field validation is bound
@@ -4145,6 +4128,18 @@ func validateWifiUsteer(record *core.Record) error {
 		return apis.NewBadRequestError("Failed to save record.", errs)
 	}
 	return nil
+}
+
+// validateWifiApsRequest runs all wifi_aps validations, for both the create and
+// update request hooks.
+func validateWifiApsRequest(e *core.RecordRequestEvent) error {
+	if err := validateWifiApsBands(e.Record); err != nil {
+		return err
+	}
+	if err := validateWifiApsOverlap(e.App, e.Record); err != nil {
+		return err
+	}
+	return e.Next()
 }
 
 func validateWifiApsBands(record *core.Record) error {
